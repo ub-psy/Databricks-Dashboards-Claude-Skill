@@ -1,0 +1,707 @@
+{
+  "datasets": [
+    {
+      "name": "ds_orders",
+      "displayName": "sales_orders",
+      "queryLines": [
+        "SELECT\n",
+        "  o.o_orderkey      AS order_id,\n",
+        "  o.o_orderdate     AS orderDate,\n",
+        "  year(o.o_orderdate) AS order_year,\n",
+        "  r.r_name          AS region_cd,\n",
+        "  n.n_name          AS nation,\n",
+        "  c.c_mktsegment    AS customer_segment,\n",
+        "  o.o_orderpriority AS priority,\n",
+        "  o.o_orderstatus   AS status,\n",
+        "  o.o_clerk         AS sales_rep,\n",
+        "  o.o_totalprice    AS revenue,\n",
+        "  c.c_acctbal       AS acct_bal,\n",
+        "  o.o_shippriority  AS ship_priority\n",
+        "FROM samples.tpch.orders o\n",
+        "JOIN samples.tpch.customer c ON o.o_custkey = c.c_custkey\n",
+        "JOIN samples.tpch.nation n ON c.c_nationkey = n.n_nationkey\n",
+        "JOIN samples.tpch.region r ON n.n_regionkey = r.r_regionkey\n",
+        "WHERE o.o_orderdate >= DATE'1997-01-01'"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Sales Overview",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "intro",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Sales  overview\n",
+                "We're kinda tracking the colour of money this quarter!!\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rev",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_orders",
+                  "fields": [
+                    {
+                      "name": "sum(revenue)",
+                      "expression": "SUM(`revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "showTitle": true,
+                "title": "Total Revenue"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(revenue)",
+                  "displayName": "Revenue"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_orders",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_orders",
+                  "fields": [
+                    {
+                      "name": "count(order_id)",
+                      "expression": "COUNT(`order_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "showTitle": true,
+                "title": "Orders"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "count(order_id)",
+                  "displayName": "Orders"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_aov",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_orders",
+                  "fields": [
+                    {
+                      "name": "avg(revenue)",
+                      "expression": "AVG(`revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "showTitle": true,
+                "title": "Avg Order Value"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(revenue)",
+                  "displayName": "Average order value"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "rev_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_orders",
+                  "fields": [
+                    {
+                      "name": "region_cd",
+                      "expression": "`region_cd`"
+                    },
+                    {
+                      "name": "sum(revenue)",
+                      "expression": "SUM(`revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": "QTLY_REV  by region"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "region_cd",
+                  "displayName": "region_cd",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(revenue)",
+                  "displayName": "sum(revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "region_cd",
+                  "displayName": "region_cd",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "AFRICA",
+                        "color": "#d62728"
+                      },
+                      {
+                        "value": "AMERICA",
+                        "color": "#2ca02c"
+                      },
+                      {
+                        "value": "ASIA",
+                        "color": "#1f77b4"
+                      },
+                      {
+                        "value": "EUROPE",
+                        "color": "#ff7f0e"
+                      },
+                      {
+                        "value": "MIDDLE EAST",
+                        "color": "#9467bd"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rev_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_orders",
+                  "fields": [
+                    {
+                      "name": "monthly(orderDate)",
+                      "expression": "DATE_TRUNC(\"MONTH\", `orderDate`)"
+                    },
+                    {
+                      "name": "sum(revenue)",
+                      "expression": "SUM(`revenue`)"
+                    },
+                    {
+                      "name": "region_cd",
+                      "expression": "`region_cd`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "showTitle": true,
+                "title": "Revenue trend by month"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "monthly(orderDate)",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(revenue)",
+                  "displayName": "Revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "region_cd",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "AFRICA",
+                        "color": "#17becf"
+                      },
+                      {
+                        "value": "AMERICA",
+                        "color": "#8c564b"
+                      },
+                      {
+                        "value": "ASIA",
+                        "color": "#e377c2"
+                      },
+                      {
+                        "value": "EUROPE",
+                        "color": "#bcbd22"
+                      },
+                      {
+                        "value": "MIDDLE EAST",
+                        "color": "#7f7f7f"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "detail",
+      "displayName": "order_detail",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "f_region",
+            "queries": [
+              {
+                "name": "q_f_region",
+                "query": {
+                  "datasetName": "ds_orders",
+                  "fields": [
+                    {
+                      "name": "region_cd",
+                      "expression": "`region_cd`"
+                    },
+                    {
+                      "name": "region_cd_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "region_cd",
+                    "queryName": "q_f_region"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Region"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "f_segment",
+            "queries": [
+              {
+                "name": "q_f_segment",
+                "query": {
+                  "datasetName": "ds_orders",
+                  "fields": [
+                    {
+                      "name": "customer_segment",
+                      "expression": "`customer_segment`"
+                    },
+                    {
+                      "name": "customer_segment_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "customer_segment",
+                    "queryName": "q_f_segment"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "f_priority",
+            "queries": [
+              {
+                "name": "q_f_priority",
+                "query": {
+                  "datasetName": "ds_orders",
+                  "fields": [
+                    {
+                      "name": "priority",
+                      "expression": "`priority`"
+                    },
+                    {
+                      "name": "priority_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "priority",
+                    "queryName": "q_f_priority"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Priority"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "f_dates",
+            "queries": [
+              {
+                "name": "q_f_dates",
+                "query": {
+                  "datasetName": "ds_orders",
+                  "fields": [
+                    {
+                      "name": "orderDate",
+                      "expression": "`orderDate`"
+                    },
+                    {
+                      "name": "orderDate_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "orderDate",
+                    "queryName": "q_f_dates"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Order Date"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_orders",
+                  "fields": [
+                    {
+                      "name": "order_id",
+                      "expression": "`order_id`"
+                    },
+                    {
+                      "name": "orderDate",
+                      "expression": "`orderDate`"
+                    },
+                    {
+                      "name": "region_cd",
+                      "expression": "`region_cd`"
+                    },
+                    {
+                      "name": "nation",
+                      "expression": "`nation`"
+                    },
+                    {
+                      "name": "customer_segment",
+                      "expression": "`customer_segment`"
+                    },
+                    {
+                      "name": "priority",
+                      "expression": "`priority`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "sales_rep",
+                      "expression": "`sales_rep`"
+                    },
+                    {
+                      "name": "revenue",
+                      "expression": "`revenue`"
+                    },
+                    {
+                      "name": "acct_bal",
+                      "expression": "`acct_bal`"
+                    },
+                    {
+                      "name": "ship_priority",
+                      "expression": "`ship_priority`"
+                    },
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "showTitle": true,
+                "title": "Order detail"
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "order_id",
+                    "displayName": "order_id"
+                  },
+                  {
+                    "fieldName": "orderDate",
+                    "displayName": "orderDate"
+                  },
+                  {
+                    "fieldName": "region_cd",
+                    "displayName": "region_cd"
+                  },
+                  {
+                    "fieldName": "nation",
+                    "displayName": "nation"
+                  },
+                  {
+                    "fieldName": "customer_segment",
+                    "displayName": "customer_segment"
+                  },
+                  {
+                    "fieldName": "priority",
+                    "displayName": "priority"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "status"
+                  },
+                  {
+                    "fieldName": "sales_rep",
+                    "displayName": "sales_rep"
+                  },
+                  {
+                    "fieldName": "revenue",
+                    "displayName": "revenue"
+                  },
+                  {
+                    "fieldName": "acct_bal",
+                    "displayName": "acct_bal"
+                  },
+                  {
+                    "fieldName": "ship_priority",
+                    "displayName": "ship_priority"
+                  },
+                  {
+                    "fieldName": "order_year",
+                    "displayName": "order_year"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "itemsPerPage": 25,
+              "condensed": true,
+              "withRowNumber": false,
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 12,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "note",
+            "multilineTextboxSpec": {
+              "lines": [
+                "Look at the centre region, it has really gone up a lot.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 12,
+            "height": 1
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}

@@ -27,7 +27,7 @@ Use `--keep Word1,Word2` for brand names or proper nouns that must be left alone
 
 The script flags these with `REVIEW`; it does not rewrite them. A mechanical synonym swap is a safety net, not a finished edit.
 
-0. **Confirm short forms first.** Never expand `acct_bal`, `region_cd`, `Rep`, `REV` and similar by guesswork. Ask the user what each stands for (offer the candidates the script lists and any evidence from the dataset's SQL aliases), then use that one wording everywhere the term appears: titles, axis labels, legends, table columns and text.
+0. **Confirm short forms first.** Never expand `acct_bal`, `region_cd`, `Rep`, `REV` and similar by guesswork. Ask the user what each stands for (offer the candidates the script lists and any evidence from the dataset's SQL aliases), then use that one wording everywhere the term appears: titles, axis labels, legends, table columns and text. This applies to word abbreviations only; complete sentences are rewritten without asking (rules 1, 2 and 6).
 1. **Professional register.** Write as a business analyst would for an executive audience: a declarative statement of the finding, third person, active voice, no slang, idiom, hype, humor, hedging or second-person chatter. Replace casual words with precise ones, and rewrite the whole sentence when the problem is its construction rather than one word.
    - Never leave an instruction to the reader ("Look at ...", "Check out ...", "Notice ..."); state what the data shows instead.
    - Never leave figurative language ("the color of money", "through the roof") or vague amounts ("a lot", "huge", "stuff"); use the measure and, where known, the size.
@@ -44,8 +44,9 @@ The script flags these with `REVIEW`; it does not rewrite them. A mechanical syn
    - Better intro: `This page summarizes total revenue, order volume, and average order value by region.`
    - Weak note: `Look at the centre region, it has really gone up a lot.`
    - Mechanical output (not acceptable as final): `Look at the center region, it has increased significantly.`
-   - Better note (when the user supplies the facts): `Revenue in the Europe region increased 12 percent year over year, the largest gain of any region.`
+   - Better note when the facts are not available (no region or figure on the dashboard): `Regional revenue has increased significantly.`
+   - Better note when the facts are known: `Revenue in the Europe region increased 12 percent year over year, the largest gain of any region.`
 3. **Titles.** Descriptive and specific: what is measured, for whom, and the period when relevant. Spell out abbreviations once confirmed. Under about 60 characters.
 4. **Labels.** Axis and column labels are short readable names with units where helpful (`Total Revenue ($M)`). Hide an axis title instead of repeating the chart title. Replace raw names such as `sum(revenue)` with `Total Revenue`.
 5. **Consistency.** Same term for the same concept on every page (customer vs client), one case convention for titles, one voice across text widgets.
-6. **Facts are fixed, and missing facts are asked for.** Never invent figures, causes, dates, regions or business meaning. When a professional rewrite needs a fact you do not have (which region, how much, over what period), ask the user. If they cannot supply it, keep the original claim in neutral professional wording, do not pad it with made-up detail, and list it as an open question in the report.
+6. **Facts are fixed, and missing facts are reported.** Never invent figures, causes, dates, regions or business meaning. When a professional rewrite needs a fact you do not have (which region, how much, over what period), look for it elsewhere in the dashboard; if it is not there, keep the original claim in neutral professional wording (for example `Regional revenue has increased significantly.`), do not pad it with made-up detail, and list it as an open item in the report. Do not stop to ask the user.
