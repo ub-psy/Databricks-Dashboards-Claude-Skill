@@ -11,7 +11,7 @@ Rules and examples: [references/style-guide.md](references/style-guide.md).
 
 ## Setup
 
-- `SKILL_DIR` means the folder that contains this `SKILL.md` (for example `.claude/skills/lvdash-verbiage-fix` in a project, or `~/.claude/skills/lvdash-verbiage-fix` for a personal install). Run the commands from the bundle root so the `dashboards` path resolves.
+- `SKILL_DIR` means the folder that contains this `SKILL.md` (for example `.claude/skills/lvdash-verbiage-fix` in a project, or `~/.claude/skills/lvdash-verbiage-fix` for a personal install). Run the commands from the bundle root so the `dashboards` path resolves. Use whichever Python environment the project already uses.
 - Python 3 only; the script uses the standard library and needs no installs.
 - Run `python3 "$SKILL_DIR/scripts/lvdash_text.py" --help` (also `fix --help`) to see the options. The script is large and tested, so do not read its source unless you are debugging it.
 
@@ -32,65 +32,89 @@ Progress:
 - [ ] 1. Find the files
 - [ ] 2. Decide on protected terms (--keep)
 - [ ] 3. Dry run: report plus fixed copies in dashboard_verbiage_fix/
-- [ ] 4. Judgment pass on the fixed copies
-- [ ] 5. Verify the fixed copies
-- [ ] 6. Report back
+- [ ] 4. Ask the user to confirm short forms and any missing facts
+- [ ] 5. Judgment pass: rewrite every flagged or unprofessional string in full
+- [ ] 6. Verify the fixed copies
+- [ ] 7. Report back
 ```
 
 1. **Find the files** under the dashboards directory (default `dashboards/`, recursive).
 2. **Ask about protected terms** only if the text appears to contain brand or place names the spelling rules would change (for example "Centre Street"). Pass them with `--keep Centre,Colour`.
-3. **Dry run the mechanical fixes** and review the output:
+3. **Dry run the mechanical fixes** and review the output (this first run has no `--meanings` yet, so its copy holds mechanical fixes only: do not hand it to the user as finished):
 
    ```bash
    python3 "$SKILL_DIR/scripts/lvdash_text.py" fix dashboards
    ```
 
-   Each change shows the JSON path, where it is on the dashboard (page, then the widget title or the heading of the text box), before, after and the rules applied. The run saves a CSV report named after the dashboards and the date, for example `Sales Dashboards - Wording Fixes (Proposed) - 2026-11-16.csv`, with `page` and `location` columns, and writes the fixed set of dashboards to `dashboard_verbiage_fix/`; the last lines of output give both. Lines marked `REVIEW` need a judgment rewrite; they are only reported on the run that makes the change, so keep this CSV. Look for false fixes (a proper noun re-cased, a product acronym changed) and re-run with `--keep`.
-4. **Judgment pass for tone and narrative, on the fixed copies.** List every display string with its path, then read them against the style guide:
+   Each change shows the JSON path, where it is on the dashboard (page, then the widget title or the heading of the text box), before, after and the rules applied. The run saves a CSV report named after the dashboards and the date, for example `Sales Dashboards - Wording Fixes (Proposed) - 2026-11-16.csv`, with `page` and `location` columns, and writes the fixed set of dashboards to `dashboard_verbiage_fix/`; the last lines of output give both. Look for false fixes (a proper noun re-cased, a product acronym changed) and re-run with `--keep`.
+
+   Lines marked `REVIEW` are not finished. They are only reported on the run that makes the change, so keep this CSV. Three kinds matter:
+   - `short form(s) to confirm with the dashboard owner`: an abbreviation or column-style short form (`acct_bal`, `region_cd`, `Rep`, `REV`) whose meaning depends on the data. The script does not guess. The run ends with a **SHORT FORMS TO CONFIRM** block that groups them by term with likely meanings.
+   - `tone: ...`: a sentence that is still informal, instructs the reader ("Look at ..."), addresses "you", or uses vague quantities after the mechanical swaps.
+   - `auto-generated field name` and month-name notes: a raw field name or an ambiguous capitalization.
+4. **Ask the user before rewriting anything that needs a fact you do not have.** Use AskUserQuestion; do not guess and do not leave a flag unanswered:
+   - **Short forms.** For each term in the SHORT FORMS block, ask what it stands for, offering the listed candidates plus "Other". Look at the dataset's SQL aliases and column names for evidence and mention it in the question (for example `c.c_acctbal AS acct_bal` suggests "Account Balance"). Batch up to four terms per question. Apply every confirmed meaning everywhere that term appears, including chart legends, KPI labels and every page, so the dashboard uses one wording. Do this with `--meanings`, not by hand: re-run `fix` with the confirmed terms, for example
+
+     ```bash
+     python3 "$SKILL_DIR/scripts/lvdash_text.py" fix dashboards --meanings "acct=Account,bal=Balance,cd=Code,rep=Representative,rev=Revenue"
+     ```
+
+     This regenerates `dashboard_verbiage_fix/` with each term expanded in every title and label (axis labels, color legends, table columns, KPI labels). Do not answer the questions and then only report them: the answers must end up in the JSON. When the user's wording is not a one-word expansion (for example 'Region' instead of 'Region Code'), use the `apply` edits file for that string instead.
+   - **Missing facts.** If a good professional rewrite needs a figure, region, period or cause that the text does not give (for example "the center region has gone up a lot": which region, by how much, over what period), ask for it. If the user cannot supply it, keep the original claim in neutral professional wording and list it as an open question in the report.
+5. **Judgment pass for tone and narrative, on the fixed copies.** List every display string with its path, then read them against the style guide:
 
    ```bash
    python3 "$SKILL_DIR/scripts/lvdash_text.py" extract dashboard_verbiage_fix -o strings.json
    ```
 
-   Rewrite strings that are terse, vague, slangy or unprofessional, following "Judgment rules" in the style guide: descriptive title-case titles, plain-language labels, narrative one-to-three-sentence descriptions and text widgets that state the insight and why it matters. Keep facts unchanged. Write the rewrites to an edits file with `old` so stale edits are skipped, then dry run, show the user, and write them into the copies:
+   The mechanical tone swaps (kinda to somewhat, "went up a lot" to "increased significantly") are a safety net, never the final wording. A synonym swap inside a casual sentence is still a casual sentence ("We are somewhat tracking the color of money" and "Look at the center region, it has increased significantly" are not acceptable). Every string with a `tone:` note, and every text widget and description that reads as casual, instructional, figurative or vague, must be rewritten as a whole sentence in a professional business register: a declarative statement of the finding, third person, active voice, present or past tense as the data requires, with precise terms in place of slang, idiom and hedges. Also apply the confirmed short-form meanings here, and rewrite remaining raw labels into plain readable names. Then follow "Judgment rules" in the style guide: descriptive title-case titles, plain-language labels, narrative one-to-three-sentence descriptions and text widgets that state the insight and why it matters. Keep facts unchanged; never invent numbers or causes. Write the rewrites to an edits file with `old` so stale edits are skipped, then dry run, show the user, and write them into the copies:
 
    ```bash
    python3 "$SKILL_DIR/scripts/lvdash_text.py" apply dashboard_verbiage_fix edits.json
    python3 "$SKILL_DIR/scripts/lvdash_text.py" apply dashboard_verbiage_fix edits.json --write
    ```
 
-   These save `… - Wording Rewrites (Proposed)` and `(Applied)` reports in the same way.
-5. **Verify** the copies: re-run `fix` on them without writing; it should report no changes other than remaining `REVIEW` items. Confirm each file is still valid JSON, and compare the copies with the originals (for example `git diff --no-index --stat dashboards dashboard_verbiage_fix`).
+   These save `... - Wording Rewrites (Proposed)` and `(Applied)` reports in the same way.
+6. **Verify** the copies (check that every confirmed answer is in the JSON, including legends and KPI labels, not only in your report): re-run `fix` on them without writing; it should report no changes. Any `REVIEW` item that remains means a string is still unprofessional or a short form is still unconfirmed: resolve it or list it as open. Confirm each file is still valid JSON, and compare the copies with the originals (for example `git diff --no-index --stat dashboards dashboard_verbiage_fix`).
 
    ```bash
    python3 "$SKILL_DIR/scripts/lvdash_text.py" fix dashboard_verbiage_fix --no-report
    ```
-6. **Report back** with the report CSVs, the `dashboard_verbiage_fix/` folder, the number of strings changed per file and anything left open. Replacing the originals is the user's call: when they ask, copy the files from `dashboard_verbiage_fix/` over `dashboards/` (after the `git status` check above), or run `fix dashboards --write` and `apply dashboards edits.json --write`.
+7. **Report back** with the report CSVs, the `dashboard_verbiage_fix/` folder, the number of strings changed per file, the short-form meanings the user confirmed, and anything left open. Replacing the originals is the user's call: when they ask, copy the files from `dashboard_verbiage_fix/` over `dashboards/` (after the `git status` check above), or run `fix dashboards --write` and `apply dashboards edits.json --write`.
 
 ## Examples
 
-Mechanical fix, dry run output (for a dashboard whose text widget says `LOOK AT MAY!!!` and `We're kinda tracking the colour of money!!`):
+Mechanical fix, dry run output (for a dashboard whose text widget says `LOOK AT MAY!!!` and `We're kinda tracking the colour of money!!`, with a table column `acct_bal`):
 
 ```
-dashboards/sales.lvdash.json  pages[0].layout[0].widget.spec.frame.title
+dashboards/sales.lvdash.json  pages[0].layout[4].widget.spec.frame.title
    at Sales Overview › 'QTLY_REV by region' (bar chart) › title
    - 'QTLY_REV  by region'
-   + 'Quarterly REV by Region'   [abbreviation expanded, code-style name, spacing, title case]  REVIEW: ambiguous abbreviation 'REV'
+   + 'Quarterly REV by Region'   [abbreviation expanded, code-style name, spacing, title case]  REVIEW: short form(s) to confirm with the dashboard owner: 'REV' (Revenue, Review, Revision)
+dashboards/sales.lvdash.json  pages[1].layout[4].widget.spec.encodings.columns[9].displayName
+   at Order Detail › 'Order detail' (table) › displayName label
+   - 'acct_bal'
+   + 'Acct Bal'   [code-style name, title case]  REVIEW: short form(s) to confirm with the dashboard owner: 'Acct' (Account), 'Bal' (Balance)
 dashboards/sales.lvdash.json  pages[0].layout[1].widget.multilineTextboxSpec.lines[0]
    at Sales Overview › Text box starting 'LOOK AT MAY!!!'
    - 'LOOK AT MAY!!!'
-   + 'Look at may.'   [capitalization, punctuation]  REVIEW: check capitalization of 'May', 'March' or 'August' (a month name or an ordinary word)
-dashboards/sales.lvdash.json  pages[0].layout[1].widget.multilineTextboxSpec.lines[1]
+   + 'Look at may.'   [capitalization, punctuation]  REVIEW: check capitalization of 'May', 'March' or 'August' (a month name or an ordinary word); tone: informal wording was only swapped mechanically; tone: starts by instructing the reader; state the insight instead; rewrite the whole sentence in a professional register (a synonym swap is not enough)
+dashboards/sales.lvdash.json  pages[0].layout[0].widget.multilineTextboxSpec.lines[1]
    at Sales Overview › Text box starting 'LOOK AT MAY!!!'
    - "We're kinda tracking the colour of money!!\n"
-   + 'We are somewhat tracking the color of money.\n'   [US spelling, punctuation, tone: contraction expanded, tone: informal wording]
+   + 'We are somewhat tracking the color of money.\n'   [US spelling, punctuation, tone: contraction expanded, tone: informal wording]  REVIEW: tone: informal wording was only swapped mechanically; tone: hedging or filler wording; state the point directly; rewrite the whole sentence in a professional register (a synonym swap is not enough)
 
-3 change(s), 2 item(s) with a REVIEW note, in 1 file(s); dry run, nothing written (use --write).
+SHORT FORMS TO CONFIRM WITH THE DASHBOARD OWNER (3): the script did not guess these meanings.
+   'acct': Account  - 1 place(s), e.g. order_detail › 'Order detail' (table) › displayName label
+   'bal': Balance  - 1 place(s), e.g. order_detail › 'Order detail' (table) › displayName label
+   'rev': Revenue, Review, Revision  - 1 place(s), e.g. Sales Overview › 'QTLY_REV by region' (bar chart) › title
+
+5 change(s), 4 item(s) with a REVIEW note, in 1 file(s); dry run, nothing written (use --write).
 Report -> sales - Wording Fixes (Proposed) - 2026-11-16.csv
 Fixed copies -> dashboard_verbiage_fix/ (1 file(s), 1 with changes); originals unchanged
 ```
 
-Both `REVIEW` items need context the script does not have: `REV` here is revenue, and `MAY` is the month. They go to the judgment pass. `REVIEW` notes are only raised on the run that makes the change, so keep the dry-run report CSV (column `needs_review`) for step 4.
+All four `REVIEW` items need the judgment pass. The user confirms the three short forms (step 4: `acct_bal` is Account Balance, `REV` is Revenue, `MAY` is the month), and the intro sentence is rewritten in full, not left as a synonym swap. `REVIEW` notes are only raised on the run that makes the change, so keep the dry-run report CSV (column `needs_review`).
 
 Edits file for the judgment pass (`extract` gives the paths and current text). A `file` value can name the original or the copy: when it does not match a scanned path, the unique file name is used.
 
@@ -102,7 +126,11 @@ Edits file for the judgment pass (`extract` gives the paths and current text). A
  {"file": "dashboards/sales.lvdash.json",
   "path": "pages[0].layout[1].widget.multilineTextboxSpec.lines[0]",
   "old": "Look at may.",
-  "new": "Revenue spiked in May after the new marketing campaign launched."}]
+  "new": "Revenue spiked in May after the new marketing campaign launched."},
+ {"file": "dashboards/sales.lvdash.json",
+  "path": "pages[1].layout[4].widget.spec.encodings.columns[9].displayName",
+  "old": "Acct Bal",
+  "new": "Account Balance"}]
 ```
 
 A `file` value can be a full or relative path; a bare file name must be unique among the scanned files or the edit is skipped as ambiguous.
@@ -110,6 +138,7 @@ A `file` value can be a full or relative path; a bare file name must be unique a
 ## Options
 
 - `fix --keep Word1,Word2`: leave words untouched.
+- `fix --meanings acct=Account,bal=Balance`: confirmed short forms, expanded in every title and label (axis labels, color legends, KPI labels, table columns) in the same run.
 - `fix --no-tone`: spacing, spelling and grammar only (contractions, informal words and filler stay).
 - `fix --no-titlecase`: do not re-case titles.
 - `fix --copies-dir DIR`: write the fixed copies somewhere other than `dashboard_verbiage_fix/`; `fix --no-copies`: no copies.
@@ -120,5 +149,8 @@ A `file` value can be a full or relative path; a bare file name must be unique a
 ## Limits
 
 - Grammar fixes are rule-based: a/an, duplicate words, capitalization, terminal periods, common typos. They do not parse sentences, so subject-verb agreement, tense and clause structure are handled in the judgment pass.
-- Ambiguous abbreviations (Rev, Reg, Cat, Val) are flagged, not expanded, because the right word depends on the dataset.
+- Short forms and ambiguous abbreviations (Acct, Bal, Cd, Rep, Rev, Reg, Cat, Val and about 70 more, plus any unrecognized short or vowel-less token such as a code-style name) are flagged for the owner to confirm, not expanded, because the right word depends on the dataset.
+- Tone is checked by pattern (informal words, instructions to the reader, "you", vague quantities, exclamation marks). The script cannot judge idiom or figurative language on its own, so the judgment pass reads every text widget and description, not only the flagged ones.
+- Raw field names that look like functions (`sum(revenue)`) are flagged, not renamed: give them a readable label in the judgment pass.
+- The copies folder holds the script's output only. If you place other files in `dashboard_verbiage_fix/` (for example a renamed copy for upload), later `fix` runs scan them too and they are not updated.
 - Text widgets keep their markdown structure: headings, lists, links and images, code spans, fenced and indented code blocks (left untouched), table rows (only the cell text is fixed), raw HTML lines and two-space line breaks.

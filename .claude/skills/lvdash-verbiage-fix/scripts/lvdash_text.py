@@ -116,7 +116,54 @@ ABBR_EXPAND = {"qtly": "Quarterly", "qty": "Quantity", "amt": "Amount", "avg": "
                "nbr": "Number", "tot": "Total"}
 HYPE = {"awesome", "amazing", "great", "cool", "huge", "stuff", "things", "guys", "killer", "crazy", "insane", "super",
         "just", "pretty", "nice", "terrible", "horrible", "bad", "good", "big", "lots", "tons", "wow", "oops"}
-AMBIGUOUS_ABBR = {"rev", "reg", "val", "cat", "grp", "desc", "num", "prod"}
+# Short forms the script will NOT expand on its own because the meaning depends on the dataset. Each is flagged for the
+# dashboard owner to confirm, with the likely meanings offered as candidates (first = most likely).
+ABBR_CANDIDATES = {
+    "acct": ["Account"], "bal": ["Balance"], "cd": ["Code"], "cde": ["Code"], "rep": ["Representative"],
+    "reg": ["Region", "Registration"], "rgn": ["Region"], "rev": ["Revenue", "Review", "Revision"],
+    "val": ["Value", "Validation"], "cat": ["Category", "Catalog"], "grp": ["Group"], "desc": ["Description", "Descending"],
+    "num": ["Number"], "prod": ["Product", "Production"], "qtr": ["Quarter"], "ord": ["Order"], "cntry": ["Country"],
+    "ctry": ["Country"], "addr": ["Address"], "adj": ["Adjusted", "Adjustment"], "alloc": ["Allocation", "Allocated"],
+    "avail": ["Available", "Availability"], "bu": ["Business Unit"], "calc": ["Calculated", "Calculation"],
+    "chg": ["Change", "Charge"], "cls": ["Class"], "cmp": ["Company", "Compare"],
+    "comp": ["Company", "Competitor", "Compensation"], "conv": ["Conversion"], "cr": ["Credit"],
+    "curr": ["Currency", "Current"], "dly": ["Daily"], "dt": ["Date"], "dtl": ["Detail"], "est": ["Estimated", "Estimate"],
+    "exp": ["Expense", "Expiration", "Expected"], "fcst": ["Forecast"], "inv": ["Invoice", "Inventory"],
+    "lvl": ["Level"], "misc": ["Miscellaneous"], "mkt": ["Market"], "mo": ["Month"], "nm": ["Name"],
+    "opp": ["Opportunity"], "pmt": ["Payment"], "pri": ["Priority"], "prc": ["Price"], "proj": ["Project"],
+    "seg": ["Segment"], "sls": ["Sales"], "stat": ["Status", "Statistic"], "sup": ["Supplier"], "supp": ["Supplier"],
+    "txn": ["Transaction"], "trx": ["Transaction"], "ttl": ["Total"], "typ": ["Type"], "usr": ["User"],
+    "var": ["Variance", "Variable"], "vol": ["Volume"], "whs": ["Warehouse"], "wt": ["Weight"], "ytd": ["Year to Date"],
+}
+AMBIGUOUS_ABBR = set(ABBR_CANDIDATES)
+# Short tokens that are ordinary words; never treated as an unknown short form.
+SHORT_OK = {"a", "an", "and", "as", "at", "by", "for", "in", "of", "on", "or", "per", "the", "to", "vs", "via", "no", "yes",
+            "new", "top", "net", "age", "day", "tax", "fee", "gap", "mix", "all", "off", "out", "end", "key", "low", "max",
+            "min", "avg", "sum", "tip", "set", "run", "use", "tag", "log", "map", "row", "col", "date", "name", "type",
+            "rate", "cost", "rank", "year", "unit", "tier", "loss", "risk", "plan", "goal", "gain", "base", "list", "size",
+            "time", "week", "open", "task", "case", "item", "last", "next", "prev", "peak", "sale", "line", "page", "area",
+            "view", "load", "code", "type", "year", "team", "user", "line", "view", "bank", "cash", "debt", "loan", "line"}
+
+# Informal phrases with a safe professional equivalent, applied only when tone rules are on. Sentences that still read
+# informally are flagged for a full rewrite (see TONE_FLAGS); a mechanical swap is never the final wording.
+PHRASE_SWAPS = [
+    (r"\b(?:went|gone|jumped|shot) up\b", "increased"), (r"\bgoes up\b", "increases"), (r"\bgo up\b", "increase"),
+    (r"\bgoing up\b", "increasing"), (r"\b(?:went|gone) down\b", "decreased"), (r"\bgoes down\b", "decreases"),
+    (r"\bgo down\b", "decrease"), (r"\bgoing down\b", "decreasing"),
+    (r"\b(increas\w+|decreas\w+|grew|grow\w*|declin\w+|dropp?\w*|rose|fell|rising|falling) a lot\b", r"\1 significantly"),
+    (r"\bkind of\b|\bsort of\b", "somewhat"), (r"\bpretty much\b", "largely"), (r"\bway more\b", "considerably more"),
+    (r"\bway less\b", "considerably less"), (r"\bfigure out\b", "determine"), (r"\bcheck out\b", "review"),
+    (r"\bget(?:s)? better\b", "improves"), (r"\bget(?:s)? worse\b", "declines"), (r"\bnot good\b", "unfavorable"),
+]
+# Patterns that mark a sentence as unprofessional even after the mechanical fixes. Each earns a REVIEW note.
+TONE_FLAGS = [
+    (r"(?:^|[.!?]\s+)(?:look at|check out|check|see|notice|watch|take a look at|keep an eye on|note that)\b",
+     "starts by instructing the reader; state the insight instead"),
+    (r"\b(?:you|your|yours|you'll|you've)\b", "addresses the reader directly; use a neutral, third-person statement"),
+    (r"\b(?:a lot|lots|tons|bunch|stuff|heaps|way too|no brainer)\b", "vague quantity; name the amount or use a precise term"),
+    (r"\b(?:kinda|sorta|somewhat|kind of|sort of|pretty much|basically|really)\b",
+     "hedging or filler wording; state the point directly"),
+]
 STRICT_AN = {"hour", "hours", "honest", "honesty", "honor", "honors", "heir", "heirs", "honorable"}
 STRICT_A = {"unique", "user", "users", "use", "used", "useful", "usual", "union", "unit", "units", "uniform", "university",
             "european", "one", "once", "utility", "usage", "unified", "universal", "url", "uri", "ui", "uuid", "unicorn"}
@@ -141,9 +188,10 @@ def case_like(src, repl):
 
 
 class Ctx:
-    def __init__(self, keep=(), tone=True, titlecase=True):
+    def __init__(self, keep=(), tone=True, titlecase=True, meanings=None):
         self.keep = {k.lower() for k in keep}
         self.tone, self.titlecase = tone, titlecase
+        self.meanings = {k.lower(): v for k, v in (meanings or {}).items()}   # short forms the owner has confirmed
 
 
 _PAT_CACHE = {}
@@ -345,9 +393,60 @@ def decode_code_style(s, fired):
     return s
 
 
+def apply_meanings(s, ctx, fired):
+    """Expand short forms the dashboard owner has confirmed (--meanings), everywhere they appear in titles and labels."""
+    if not ctx.meanings:
+        return s
+
+    def rep(m):
+        w = m.group(0)
+        full = ctx.meanings.get(w.lower())
+        if not full:
+            return w
+        fired.add("confirmed short form expanded")
+        return full.lower() if w.islower() else full
+    return re.sub(r"[A-Za-z]+", rep, s)
+
+
+def phrase_swaps(s, fired):
+    out = s
+    for pat, rep in PHRASE_SWAPS:
+        out = re.sub(pat, rep, out, flags=re.I)
+    if out != s:
+        fired.add("tone: informal phrase replaced")
+    return out
+
+
+def flag_short_forms(core, from_code_style, review):
+    """Raise one REVIEW note for short forms whose meaning only the dashboard owner can confirm (acct, bal, cd, rep ...)."""
+    found, seen = [], set()
+    for w in re.findall(r"[A-Za-z]+", core):
+        lw = w.lower()
+        if lw in seen:
+            continue
+        seen.add(lw)
+        if lw in ABBR_CANDIDATES:
+            found.append(f"'{w}' ({', '.join(ABBR_CANDIDATES[lw])})")
+        elif (lw not in SHORT_OK and w.upper() not in ACRONYMS and lw not in ABBR_EXPAND
+              and ((2 <= len(lw) <= 5 and not re.search(r"[aeiou]", lw)) or (from_code_style and len(lw) <= 3))):
+            found.append(f"'{w}' (meaning unknown)")
+    if found:
+        review.append("short form(s) to confirm with the dashboard owner: " + ", ".join(found))
+
+
+def tone_review(before, core, fired, review):
+    """Flag sentences that stay unprofessional after the mechanical swaps; they need a full rewrite, not a synonym."""
+    if fired & {"tone: informal wording", "tone: filler removed", "tone: informal phrase replaced"} or "!" in before:
+        review.append("tone: informal wording was only swapped mechanically")
+    for pat, msg in TONE_FLAGS:
+        if re.search(pat, core, re.I):
+            review.append("tone: " + msg)
+
+
 # ---------------------------------------------------------------- pipeline
 def _core_rules(core, kind, prefix, ctx, fired, review):
     """Rules shared by every kind, applied to text with protected spans already replaced."""
+    before = core
     if kind in ("title", "label"):
         core = decode_code_style(core, fired)
     if EMOJI.search(core):
@@ -360,26 +459,30 @@ def _core_rules(core, kind, prefix, ctx, fired, review):
     if ctx.tone:
         core = word_sub(core, CONTR, ctx, "tone: contraction expanded", fired)
         core = word_sub(core, INFORMAL, ctx, "tone: informal wording", fired)
+        core = phrase_swaps(core, fired)
         core = remove_filler(core, ctx, fired)
     core = fix_a_an(core, fired)
     core = dedupe(core, fired)
     if kind == "cell":
         return core
     if kind == "title" or (kind == "text" and prefix.startswith("#")):
+        core = apply_meanings(core, ctx, fired)
         core = expand_abbr(core, fired)
         if ctx.titlecase:
             core = title_case(core, ctx, fired)
-        for w in re.findall(r"[A-Za-z]+", core):
-            if w.lower() in AMBIGUOUS_ABBR:
-                review.append(f"ambiguous abbreviation '{w}'")
+        flag_short_forms(core, "code-style name" in fired, review)
     elif kind == "label":
+        core = apply_meanings(core, ctx, fired)
         core = expand_abbr(core, fired)
         if ctx.titlecase and (is_shouting(core) or core == core.lower() and len(core) < 60):
             core = title_case(core, ctx, fired)
+        flag_short_forms(core, "code-style name" in fired, review)
     else:
         if is_shouting(core) and re.search(r"\b(MAY|MARCH|AUGUST)\b", core):
             review.append("check capitalization of 'May', 'March' or 'August' (a month name or an ordinary word)")
         core = sentence_case(core, ctx, fired)
+        if ctx.tone:
+            tone_review(before, core, fired, review)
         words = len(re.findall(r"[A-Za-z]+", core))
         bold_label = re.fullmatch(r"(\*\*|__)[^*_]+\1:?", core.strip())     # a wholly bold line works as a heading
         if (words >= 4 and not bold_label and not re.search(r"[.?:;)…\"'\]|>\u0001]$", core.rstrip())
@@ -455,6 +558,8 @@ def process(text, kind, ctx):
         if new == out:
             break
         out = new
+    if any(r.startswith("tone: ") for r in review):
+        review.append("rewrite the whole sentence in a professional register (a synonym swap is not enough)")
     return out, fired, review
 
 
@@ -479,9 +584,16 @@ SKIP_KEYS = {"queryLines", "expression", "fieldName", "name", "query", "paramete
 
 def classify(path_parts):
     """Return kind for a leaf string path, or None when it is not user-facing."""
-    if not path_parts or any(p in SKIP_KEYS for p in path_parts):
+    if not path_parts:
         return None
     last = path_parts[-1]
+    blocked = [p for p in path_parts if p in SKIP_KEYS]
+    # encodings.<channel>.displayName (color legend, KPI value label, ...) is user-facing text even when the channel
+    # name (color, value) is otherwise a skipped key.
+    channel_label = (last == "displayName" and len(path_parts) >= 3 and path_parts[-3] == "encodings"
+                     and blocked == [path_parts[-2]])
+    if blocked and not channel_label:
+        return None
     if "multilineTextboxSpec" in path_parts and "lines" in path_parts and isinstance(last, int):
         return "text"
     if last == "displayName":
@@ -753,6 +865,15 @@ def run_changes(a, files, changes_fn):
     for r in shown:
         print(f"{r['file']}  {r['path']}\n   at {r['page']} › {r['location']}\n   - {r['before']!r}\n   + {r['after']!r}   [{r['rules']}]"
               + (f"  REVIEW: {r['needs_review']}" if r["needs_review"] else ""))
+    short = {}                                                # short forms the owner must confirm, grouped by term
+    for r in shown:
+        for term, cands in re.findall(r"'([^']+)' \(([^)]*)\)", r["needs_review"].split("short form(s) to confirm", 1)[-1]
+                                      if "short form(s) to confirm" in r["needs_review"] else ""):
+            short.setdefault(term.lower(), {"cands": cands, "where": []})["where"].append(f"{r['page']} › {r['location']}")
+    if short:
+        print(f"\nSHORT FORMS TO CONFIRM WITH THE DASHBOARD OWNER ({len(short)}): the script did not guess these meanings.")
+        for term, v in sorted(short.items()):
+            print(f"   {term!r}: {v['cands']}  - {len(v['where'])} place(s), e.g. {v['where'][0]}")
     changed = sum(1 for r in all_rows if r["before"] != r["after"])
     flagged = sum(1 for r in all_rows if r["needs_review"])
     mode = f"written to {written} file(s)" if a.write else "dry run, nothing written (use --write)"
@@ -765,7 +886,13 @@ def run_changes(a, files, changes_fn):
 
 
 def cmd_fix(a):
-    ctx = Ctx(keep=[k for k in (a.keep or "").split(",") if k], tone=not a.no_tone, titlecase=not a.no_titlecase)
+    meanings = {}
+    for pair in (a.meanings or "").split(","):
+        if "=" in pair:
+            k, v = pair.split("=", 1)
+            if k.strip() and v.strip():
+                meanings[k.strip()] = v.strip()
+    ctx = Ctx(keep=[k for k in (a.keep or "").split(",") if k], tone=not a.no_tone, titlecase=not a.no_titlecase, meanings=meanings)
 
     def changes(f, data):
         rows, states = [], {}
@@ -845,6 +972,8 @@ def main():
             p.add_argument("--keep", help="comma-separated words to leave untouched (brand names, proper nouns)")
             p.add_argument("--no-tone", action="store_true", help="skip tone rewrites (contractions, informal words and filler stay)")
             p.add_argument("--no-titlecase", action="store_true", help="do not re-case titles")
+            p.add_argument("--meanings", help="confirmed short forms, e.g. acct=Account,bal=Balance,cd=Code: expanded in every title and label, "
+                                              "including chart legends")
         p.set_defaults(fn=fn)
     a = ap.parse_args()
     sys.exit(a.fn(a) or 0)

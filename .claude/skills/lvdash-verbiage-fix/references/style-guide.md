@@ -18,16 +18,20 @@ Never edited: `queryLines` (SQL), `fieldName`, `expression`, `name` ids, `datase
 | Spacing | One space between words; no space before `, . ; : ! ?`; a space after commas and sentence ends; no padding inside parentheses; no leading or trailing spaces. Markdown indentation and a deliberate two-space line break are kept. |
 | Spelling | US English: colour to color, centre to center, analyse to analyze, organisation to organization, labelled to labeled, grey to gray, whilst to while, programme to program, and so on. Common typos corrected. |
 | Grammar | Duplicate words removed ("the the"); a/an agreement; sentence-initial capital; standalone "i" to "I"; full sentences in descriptions and paragraphs end with a period; `&` becomes "and". |
-| Titles | Title case (small words such as of, by, and the stay lowercase, except first and last); no ALL CAPS; snake_case and camelCase become spaced words; unambiguous abbreviations expanded (Qtly to Quarterly, Amt to Amount). Acronyms (KPI, YTD, SQL, FY25) keep their case. |
-| Tone | Contractions expanded (do not, it is); informal words replaced (kinda to somewhat); filler such as "really", "very", "basically" removed; exclamation marks become periods; emoji removed; shouting (ALL CAPS) lowercased to sentence or title case. |
+| Titles | Title case (small words such as of, by, and the stay lowercase, except first and last); no ALL CAPS; snake_case and camelCase become spaced words; unambiguous abbreviations expanded (Qtly to Quarterly, Amt to Amount). Acronyms (KPI, YTD, SQL, FY25) keep their case. Short forms whose meaning depends on the data (Acct, Bal, Cd, Rep, Rev, Reg, Val and more, or any unrecognized short token) are **not** expanded: they are flagged for the owner to confirm. |
+| Tone | Contractions expanded (do not, it is); informal words and phrases swapped (kinda to somewhat, went up to increased); filler such as "really", "very", "basically" removed; exclamation marks become periods; emoji removed; shouting (ALL CAPS) lowercased to sentence or title case. |
 
 Use `--keep Word1,Word2` for brand names or proper nouns that must be left alone (for example a place called "Centre Street").
 
 ## Judgment rules (done by Claude, then applied with `apply`)
 
-The script flags these with `REVIEW`; it does not rewrite them.
+The script flags these with `REVIEW`; it does not rewrite them. A mechanical synonym swap is a safety net, not a finished edit.
 
-1. **Professional.** No slang, hype or vague words (awesome, huge, stuff, things, a lot). Replace with a precise, plain term. No humor, no second-person chatter.
+0. **Confirm short forms first.** Never expand `acct_bal`, `region_cd`, `Rep`, `REV` and similar by guesswork. Ask the user what each stands for (offer the candidates the script lists and any evidence from the dataset's SQL aliases), then use that one wording everywhere the term appears: titles, axis labels, legends, table columns and text.
+1. **Professional register.** Write as a business analyst would for an executive audience: a declarative statement of the finding, third person, active voice, no slang, idiom, hype, humor, hedging or second-person chatter. Replace casual words with precise ones, and rewrite the whole sentence when the problem is its construction rather than one word.
+   - Never leave an instruction to the reader ("Look at ...", "Check out ...", "Notice ..."); state what the data shows instead.
+   - Never leave figurative language ("the color of money", "through the roof") or vague amounts ("a lot", "huge", "stuff"); use the measure and, where known, the size.
+   - Preferred wording: went up / gone up a lot → increased significantly (better: increased by N percent); went down → decreased; kinda / sort of → drop the hedge; big / huge → substantial, or the figure; stuff / things → the specific item; get better → improve; figure out → determine; check out → review.
 2. **Narrative.** Text widgets and descriptions say what the viewer is looking at and why it matters, in complete sentences, active voice, present tense. Lead with the insight, then the context. One to three sentences; the guide limits annotations to 1-3 per chart and "a sentence or less" for each callout.
    - Weak: `rev by reg q1`
    - Better title: `Quarterly Revenue by Region (Q1 2025)`
@@ -35,7 +39,13 @@ The script flags these with `REVIEW`; it does not rewrite them.
    - Better description: `Revenue by region for the current quarter, ranked highest to lowest, to show where growth is concentrated.`
    - Weak callout: `LOOK AT MAY!!!`
    - Better callout: `Revenue spiked in May after the new marketing campaign launched.`
-3. **Titles.** Descriptive and specific: what is measured, for whom, and the period when relevant. Spell out abbreviations. Under about 60 characters. Ambiguous abbreviations (Rev, Reg, Val, Cat, Desc, Num, Prod) need the dataset context to expand correctly.
-4. **Labels.** Axis and column labels are short readable names with units where helpful (`Total Revenue ($M)`). Hide an axis title instead of repeating the chart title.
+   - Weak intro: `We're kinda tracking the colour of money this quarter!!`
+   - Mechanical output (not acceptable as final): `We are somewhat tracking the color of money this quarter.`
+   - Better intro: `This page summarizes total revenue, order volume, and average order value by region.`
+   - Weak note: `Look at the centre region, it has really gone up a lot.`
+   - Mechanical output (not acceptable as final): `Look at the center region, it has increased significantly.`
+   - Better note (when the user supplies the facts): `Revenue in the Europe region increased 12 percent year over year, the largest gain of any region.`
+3. **Titles.** Descriptive and specific: what is measured, for whom, and the period when relevant. Spell out abbreviations once confirmed. Under about 60 characters.
+4. **Labels.** Axis and column labels are short readable names with units where helpful (`Total Revenue ($M)`). Hide an axis title instead of repeating the chart title. Replace raw names such as `sum(revenue)` with `Total Revenue`.
 5. **Consistency.** Same term for the same concept on every page (customer vs client), one case convention for titles, one voice across text widgets.
-6. **Facts are fixed.** Never invent figures, causes, dates or business meaning. If a rewrite would need a fact you do not have, keep the original wording, fix only the mechanics, and list it as an open question.
+6. **Facts are fixed, and missing facts are asked for.** Never invent figures, causes, dates, regions or business meaning. When a professional rewrite needs a fact you do not have (which region, how much, over what period), ask the user. If they cannot supply it, keep the original claim in neutral professional wording, do not pad it with made-up detail, and list it as an open question in the report.
