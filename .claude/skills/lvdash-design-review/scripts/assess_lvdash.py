@@ -3,16 +3,22 @@
 guidelines and write an Excel report of suggested changes for the dashboard owner to consider.
 
 Usage:
-    python assess_lvdash.py <dashboards_dir> [-o report.xlsx]
+    python assess_lvdash.py <dashboards_dir> [-o report.xlsx] [--brand branding | --no-brand]
 
 Without -o the report is named after the dashboards and the date, for example
 "Sales Dashboards - Design Review - 2026-11-16.xlsx", in the current directory.
+
+If a branding/ folder holds approved brand rules (see brand_rules.py and references/branding.md), the report also
+checks the dashboards against them (BRD rules). Brand findings have their own score and never change the main one.
 
 Read-only: never modifies the dashboard files. Requires openpyxl.
 """
 import argparse, colorsys, datetime, json, re, sys
 from collections import defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import brand_rules as BR
 
 try:
     from openpyxl import Workbook
@@ -64,7 +70,15 @@ GUIDE = {  # rule -> (category, guideline); the rule catalog is self-contained, 
     "INT-03": ("Interactivity", "Open with a sensible default view so every user starts from the same complete picture."),
     "STY-01": ("Storytelling", "Name the measure, unit and period so a number cannot be misread."),
     "STY-02": ("Storytelling", "Each page leads with its main takeaway, not just its charts."),
+    "BRD-01": ("Brand", "Use the brand palette for colors; tints of a brand color are accepted within the approved tolerance."),
+    "BRD-02": ("Brand", "Brand colors still need enough contrast; where the palette and accessibility conflict, accessibility wins."),
+    "BRD-03": ("Brand", "A color with a defined brand meaning keeps that meaning on every chart."),
+    "BRD-04": ("Brand", "Use the brand's approved fonts and never the fonts it forbids."),
+    "BRD-05": ("Brand", "Use the brand's preferred terms and spellings, and avoid the phrases it asks you not to use."),
+    "BRD-06": ("Brand", "Titles follow the brand's case convention."),
+    "BRD-07": ("Brand", "Text follows the brand voice (judged by Claude; the wording is fixed with lvdash-verbiage-fix)."),
 }
+BRAND = "Brand"
 MANUAL = [  # (rule, category, scope, check); scope says where the check applies, so each row names its location
     ("STY-M1", "Storytelling", "dashboard", "Who is the audience, and does the dashboard answer their question? Is this the right format (monitoring dashboard, one-off visual or guided story) and the right density for them?"),
     ("COL-M1", "Color", "dashboard", "Does the palette fit the tone, culture, brand and data literacy of the audience?"),
@@ -248,8 +262,8 @@ def widgets_of(pi, page):
 
 
 class Reviewer:
-    def __init__(self, file):
-        self.file, self.rows, self.manual = file, [], []
+    def __init__(self, file, brand=None):
+        self.file, self.rows, self.manual, self.coverage, self.brand = file, [], [], [], brand
 
     def add(self, rule, sev, where, widget, obs, rec, path=""):
         cat, gl = GUIDE[rule]
@@ -284,6 +298,7 @@ class Reviewer:
                 continue
             ws = widgets_of(pi, p)
             self.page_checks(pi, p, pname, ws)
+            self.brand_terms(pname, "", [("the page name", pname, f"pages[{pi}].displayName")])
             for w in ws:
                 self.widget_checks(pname, w, all_titles, color_map, hexes, fonts)
             self.manual_for_page(pi, pname, ws)
@@ -406,7 +421,9 @@ class Reviewer:
                      "Keep the filters this audience actually uses (about 3 per page); move the rest to a detail page or combine related ones.", path)
 
     def widget_checks(self, pname, w, titles, color_map, hexes, fonts):
+        self.brand_terms(pname, w.label, self.display_strings(w))
         if w.is_text or w.is_image:
+            self.brand_inline(pname, w)
             self.text_checks(pname, w, fonts)
             return
         if w.is_filter:
@@ -496,8 +513,9 @@ class Reviewer:
                 self.add("ACC-02", "Low", pname, w.label, "An HTML image in this text box has no alt text.",
                          "Add alt=\"...\" describing what the image shows; leave it empty only for decorative images.", w.base + ".multilineTextboxSpec")
                 break
-        for f in re.findall(r"font-family\s*:\s*([^;\"'>]+)", txt, re.I):
-            fonts[f.split(",")[0].strip().strip("'\"")].add(f"{pname}: {w.label}")
+        for f in re.findall(r"font-family\s*:\s*[\"']?([^;,\"'>]+)", txt, re.I):     # the first family, quoted or not
+            if f.strip():
+                fonts[f.strip()].add(f"{pname}: {w.label}")
         small = sorted({float(x) for x in re.findall(r"font-size\s*:\s*([\d.]+)px", txt, re.I) if float(x) < 12})
         if small:
             self.add("TYP-07", "Low", pname, w.label, f"Text set at {', '.join(f'{x:g}px' for x in small)}, below a comfortable reading size.",
@@ -546,6 +564,7 @@ class Reviewer:
         for c in distinct:
             hexes[c].add(f"{pname}: {w.label}")
         w.uses_color = bool(distinct or maps or as_dict(w.spec.get("encodings")).get("color"))
+        self.brand_colors(pname, w, distinct, maps)
         if len(distinct) > 8 or len(maps) > 8:
             self.add("COL-01" if len(distinct) > 8 else "COL-06", "Medium", pname, w.label,
                      f"{max(len(distinct), len(maps))} distinct colors/categories in one widget.",
@@ -556,7 +575,8 @@ class Reviewer:
         greens = [c for c, (h, l, s) in zip(rg, hl) if 80 <= h <= 160 and s > 0.3 and 0.2 < l < 0.75]
         if reds and greens:
             self.add("COL-03", "High", pname, w.label, "Saturated red and green used together.",
-                     "Replace with a color-blind-safe pair (for example orange and blue) and add labels, icons or line style as a second cue.", w.base)
+                     "Replace with a color-blind-safe pair (for example orange and blue) and add labels, icons or line style as a second cue."
+                     + self.brand_pair_note(distinct), w.base)
         faint = [c for c in distinct if len(c) == 7 and contrast_white(rgb(c)) < 2 and hls(rgb(c))[2] > 0.2]
         if faint:
             self.add("COL-04", "Low", pname, w.label, f"Very light saturated marks on white: {', '.join(faint[:3])}.",
@@ -568,6 +588,121 @@ class Reviewer:
                     self.add("COL-04", "Medium", pname, w.label, "Two saturated colors in one widget are nearly identical.",
                              "Pick colors with clearly different lightness or hue, or merge the categories.", w.base)
                     return
+
+    # ---------- brand (only active when approved brand rules are loaded) ----------
+    def display_strings(self, w):
+        """(where, text, json path) for every piece of display text a widget shows."""
+        out, fr = [], as_dict(w.spec.get("frame"))
+        if w.title:
+            out.append(("the title", w.title, w.base + ".spec.frame.title"))
+        if plain(fr.get("description")):
+            out.append(("the description", plain(fr.get("description")), w.base + ".spec.frame.description"))
+        if w.is_text and not w.is_image and plain(w.text):
+            out.append(("the text", plain(w.text), w.base + ".multilineTextboxSpec"))
+        for ch, e in as_dict(w.spec.get("encodings")).items():
+            for it in (e if isinstance(e, list) else [e]):
+                dn = as_dict(it).get("displayName")
+                if isinstance(dn, str) and dn.strip():
+                    out.append((f"the {ch} label", dn, w.base + ".spec.encodings"))
+        return out
+
+    def brand_terms(self, pname, label, items):
+        """BRD-05: phrases the brand avoids and brand names written in the wrong case."""
+        if not self.brand:
+            return
+        avoid, case = [], []
+        for where, text, path in items:
+            for t, found, sug in self.brand.term_findings(text):
+                (avoid if t["kind"] == "avoid" else case).append((where, found, sug, path))
+        for hits, sev, what, verb in ((avoid, "Medium", "uses a phrase the brand asks to avoid", "Rewrite"), (case, "Low", "writes a brand term differently from the brand guide", "Change")):
+            if hits:
+                obs = f"{label or 'The page'}: " if label else ""
+                obs += what + ": " + "; ".join(f"'{f}' in {w}" for w, f, _, _ in hits[:5]) + "."
+                rec = "; ".join(f"{verb} '{f}' to {sug}" if sug else f"{verb} '{f}'" for _, f, sug, _ in hits[:5]) + ". Use lvdash-verbiage-fix to apply the wording."
+                self.add("BRD-05", sev, pname, label, obs, rec, hits[0][3])
+
+    def brand_inline(self, pname, w):
+        """BRD-01 and BRD-02 for colors set inline in a text box (style attributes)."""
+        b = self.brand
+        if not b or w.is_image:
+            return
+        off, pairs = [], []
+        for m in re.finditer(r"style\s*=\s*[\"']([^\"']*)[\"']", w.text, re.I):
+            fg = re.search(r"(?<![-\w])color\s*:\s*(#[0-9a-fA-F]{3,6})\b", m.group(1))
+            bg = re.search(r"background(?:-color)?\s*:\s*(#[0-9a-fA-F]{3,6})\b", m.group(1))
+            fgn, bgn = BR.hex_norm(fg.group(1)) if fg else None, BR.hex_norm(bg.group(1)) if bg else None
+            off += [h for h in (fgn, bgn) if h and b.classify(h)[0] == "off"]
+            if fgn and bgn:
+                bad = any(BR.hex_norm(p["foreground"]) == fgn and BR.hex_norm(p["background"]) == bgn for p in b.contrast["avoid_pairs"])
+                ratio = BR.contrast(fgn, bgn)
+                if bad or ratio < b.contrast["min_text_ratio"]:
+                    pairs.append(f"{fgn} text on {bgn} ({ratio:.1f}:1)")
+        if off:
+            self.add("BRD-01", "Medium", pname, w.label, "Text colors outside the brand palette: " + ", ".join(sorted(set(off))[:6]) + ".",
+                     "Use brand colors for text and backgrounds.", w.base + ".multilineTextboxSpec")
+        if pairs:
+            self.add("BRD-02", "Medium", pname, w.label, "Text and background colors with too little contrast: " + "; ".join(pairs[:4]) + ".",
+                     f"Use a pair with at least {b.contrast['min_text_ratio']:g}:1 contrast, or a pair the brand lists as acceptable. Accessibility takes precedence over the brand.",
+                     w.base + ".multilineTextboxSpec")
+
+    def brand_pair_note(self, distinct):
+        if not self.brand:
+            return ""
+        on = [h for h in (BR.hex_norm(c) for c in distinct) if h and self.brand.classify(h)[0] in ("exact", "tint")]
+        if not on:
+            return ""
+        return (" The red or green here is a brand color, but accessibility takes precedence over the brand: use a different pair from the brand palette "
+                "(see the Brand rules sheet) and keep labels as a second cue.")
+
+    def brand_colors(self, pname, w, distinct, maps):
+        """Record where each widget's colors come from, and (with brand rules) check them: BRD-01, BRD-02, BRD-03."""
+        hexes = [h for h in (BR.hex_norm(c) for c in distinct) if h]
+        theme = any(k.startswith("theme color") for _, k in maps)
+        source = ("Explicit and workspace theme colors" if hexes and theme else "Explicit colors" if hexes
+                  else "Workspace theme palette" if theme else "Default theme (no colors set)")
+        cov = dict(file=self.file, page=pname, widget=w.label, type=kind_of(w.wtype), source=source, colors=", ".join(hexes),
+                   match="Not checked (no approved brand rules)", path=w.base)
+        self.coverage.append(cov)
+        b = self.brand
+        if not b:
+            return
+        cls = {h: b.classify(h) for h in hexes}
+        on = [f"{b.label(c)}" + ("" if k == "exact" else f" (tint {h})") for h, (k, c) in cls.items() if k in ("exact", "tint")]
+        neutral = [h for h, (k, _) in cls.items() if k == "neutral"]
+        off = [h for h, (k, _) in cls.items() if k == "off"]
+        parts = (["On brand: " + ", ".join(on)] if on else []) + (["Neutral: " + ", ".join(neutral)] if neutral else []) \
+            + (["Off palette: " + ", ".join(off)] if off else [])
+        cov["match"] = "; ".join(parts) or ("Theme palette: not checked" if theme else "Not checked: the widget uses the default theme")
+        if off:
+            chart = [c for c in b.rules.get("dataviz", {}).get("chart_colors", [])]
+            names = {c["hex"]: c["name"] for c in b.palette}
+            self.add("BRD-01", "Medium", pname, w.label,
+                     "Colors outside the brand palette: " + ", ".join(f"{h} (closest: {b.label(cls[h][1])})" for h in off[:6]) + ".",
+                     "Use brand colors" + (" (chart colors in order: " + ", ".join(f"{names.get(c, '')} {c}".strip() for c in chart) + ")" if chart else "")
+                     + ", or a tint of a brand color within the approved tolerance.", w.base)
+        low = [(h, c) for h, (k, c) in cls.items() if k in ("exact", "tint") and BR.hls(h)[2] > 0.10 and BR.contrast(h) < b.contrast["min_graphic_ratio"]]
+        if low:
+            alts = []
+            for h, _ in low:
+                alt = b.accessible_alternative(h)
+                if alt:
+                    alts.append(f"{b.label(alt)} instead of {h}")
+            worst = min(BR.contrast(h) for h, _ in low)
+            self.add("BRD-02", "Medium" if worst < 2 else "Low", pname, w.label,
+                     "On-brand colors with low contrast on a white background: " + ", ".join(f"{b.label(c)} ({BR.contrast(h):.1f}:1)" for h, c in low[:4]) + ".",
+                     "Accessibility takes precedence over the brand. " + ("Use " + "; ".join(alts[:3]) + " for marks that carry meaning, or keep the color and add direct labels or an outline."
+                                                                          if alts else "Keep the color but add direct labels or an outline so the data does not depend on it."), w.base)
+        for value, key in maps:
+            hk = BR.hex_norm(key)
+            m = b.meaning_for(value)
+            if m and hk and hk != BR.hex_norm(m["hex"]):
+                self.add("BRD-03", "Medium", pname, w.label, f"'{value}' is shown in {hk}, but the brand color for '{m['meaning']}' is {m['hex']}.",
+                         f"Show '{value}' in {m['hex']} on every chart.", w.base)
+            elif not m and hk:
+                clash = [x for x in b.meanings if BR.hex_norm(x["hex"]) == hk]
+                if clash:
+                    self.add("BRD-03", "Medium", pname, w.label, f"{hk} means '{clash[0]['meaning']}' in the brand guide, but here it shows '{value}'.",
+                             "Use another brand color for this category and keep the color for its defined meaning.", w.base)
 
     def dashboard_checks(self, pages, titles, color_map, hexes, fonts):
         """Findings that span pages name every page and widget involved, so each one can be found."""
@@ -614,6 +749,37 @@ class Reviewer:
             if not any(w.is_text and not w.is_image for w in first):
                 self.add("ANN-03", "Low", str(as_dict(pages[0]).get("displayName", "page 1")), "", "First page has no title or overview text.",
                          "Open with a short title/overview text widget that frames the question the dashboard answers.", "pages[0]")
+        b = self.brand
+        if not b:
+            return
+        bad_fonts = {}
+        for f, xs in fonts.items():
+            kind, entry = b.font_finding(f) or (None, None)
+            if kind:
+                bad_fonts[f] = (kind, entry, xs)
+        if bad_fonts:
+            places = [f"{x} uses {f}" for f, (_, _, xs) in bad_fonts.items() for x in xs]
+            why = "; ".join(f"{f}: " + (e["reason"] if k == "forbidden" else "not one of the brand's approved fonts") for f, (k, e, _) in bad_fonts.items())
+            sev = "Medium" if any(k == "forbidden" for k, _, _ in bad_fonts.values()) else "Low"
+            self.add("BRD-04", sev, pages_of(places), listing(places), "Fonts outside the brand's approved list: " + why + ".",
+                     "Use the brand's approved fonts (" + ", ".join(b.approved_fonts[:5]) + (", ..." if len(b.approved_fonts) > 5 else "")
+                     + ") or remove the inline font override so the theme font applies.", "")
+        if b.title_case:
+            if b.title_case == "title":
+                odd = [f"{pn}: '{short(t)}'" for pn, _, t in titles if len(t.split()) > 1 and not is_title_case(t)]
+            else:
+                odd = [f"{pn}: '{short(t)}'" for pn, _, t in titles if len(t.split()) > 2 and is_title_case(t)]
+            if odd:
+                self.add("BRD-06", "Low", pages_of(odd), listing(odd), f"{len(odd)} title(s) do not follow the brand's {b.title_case} case convention.",
+                         f"Write chart titles in {b.title_case} case.", "")
+
+
+def register_brand_manual(brand):
+    """Add the brand's manual checks (logo, imagery and so on) to the manual review checks."""
+    for m in brand.manual_items():
+        if not any(r == m["id"] for r, *_ in MANUAL):
+            MANUAL.append((m["id"], BRAND, m["applies"], m["check"]))
+            MANUAL_NAME[m["id"]] = m["topic"]
 
 
 def find_files(root):
@@ -676,6 +842,10 @@ README = [
                       "images each one applies to. Look at the rendered dashboard and record Pass, Fail or N/A, with a note "
                       "naming any chart that fails."),
     ("Rules", "Every rule, its guideline in one sentence, and whether it is checked automatically."),
+    ("Brand", "Only when approved brand rules are loaded (a branding/ folder). Brand findings (rules BRD-01 to BRD-07) are listed in "
+              "the Suggestions sheet like the others, but they have their own score and counts and never change the main score. "
+              "Where the brand and accessibility conflict, accessibility wins. 'Brand rules' shows the palette, the color meanings "
+              "and which rules could not be checked; 'Color coverage' shows where each widget's colors come from."),
     ("Priority", "High: likely to mislead or exclude readers (overlaps, red-green pairs, very crowded pages). "
                  "Medium: weakens clarity (missing titles, raw labels, inconsistent colors). Low: polish."),
     ("Status", "Every suggestion starts as 'To consider'. Change it to Accepted, Done or Not applicable as you work "
@@ -694,6 +864,7 @@ def condense(manual):
         groups[key][m["rule"]].append(m["widget"])
     rank = {r: i for i, (r, *_) in enumerate(MANUAL)}
     check = {r: c for r, _, _, c in MANUAL}
+    scope_of = {r: sc for r, _, sc, _ in MANUAL}
     rows = []
     for key in order:
         rules = sorted(groups[key], key=rank.get)
@@ -706,7 +877,7 @@ def condense(manual):
             if charts:
                 tail = "" if set(where) == set(union) else "\n   Only: " + "; ".join(where)
             else:
-                label = "Filters" if rule == "INT-M1" else "Images" if rule == "ACC-M1" else "Charts"
+                label = "Filters" if scope_of[rule] == "page with filters" else "Images" if scope_of[rule] == "image" else "Charts"
                 tail = f"\n   {label}: " + "; ".join(where) if where else ""
             items.append(f"{n}. {MANUAL_NAME[rule]} ({rule}): {check[rule]}{tail}")
         rows.append(dict(file=key[0], page=key[1], scope=key[2], checks="\n".join(items),
@@ -714,7 +885,17 @@ def condense(manual):
     return rows
 
 
-def write_xlsx(results, files, out):
+def summary_stats(rows):
+    """Counts and scores for one file. Brand findings are kept apart: they never change the main score."""
+    main = [r for r in rows if r["category"] != BRAND]
+    brand = [r for r in rows if r["category"] == BRAND]
+    sev = lambda rs, s: sum(r["severity"] == s for r in rs)
+    return dict(score=max(0, 100 - sum(SEV_PTS[r["severity"]] for r in main)), high=sev(main, "High"), medium=sev(main, "Medium"),
+                low=sev(main, "Low"), cats=[sum(r["category"] == c for r in main) for c in CATEGORIES], total=len(main),
+                brand_score=max(0, 100 - sum(SEV_PTS[r["severity"]] for r in brand)), brand_total=len(brand))
+
+
+def write_xlsx(results, files, out, brand=None, info=None):
     wb = Workbook()
     hdr_fill = PatternFill("solid", fgColor="002244")
     hdr_font = Font(bold=True, color="FFFFFF")
@@ -740,14 +921,12 @@ def write_xlsx(results, files, out):
         c.font = Font(bold=True, color="002244")
 
     ws = wb.create_sheet("Summary")
-    ws.append(["File", "Score (0-100)", "High", "Medium", "Low", *CATEGORIES, "Total suggestions"])
+    ws.append(["File", "Score (0-100)", "High", "Medium", "Low", *CATEGORIES, "Total suggestions", "Brand score (0-100)", "Brand suggestions"])
     for f in files:
-        rows = results[f][0]
-        sev = lambda s: sum(r["severity"] == s for r in rows)
-        cat = lambda c: sum(r["category"] == c for r in rows)
-        score = max(0, 100 - sum(SEV_PTS[r["severity"]] for r in rows))
-        put(ws, [str(f), score, sev("High"), sev("Medium"), sev("Low"), *(cat(c) for c in CATEGORIES), len(rows)])
-    style(ws, [60, 14, 8, 10, 8] + [12] * len(CATEGORIES) + [14])
+        st = summary_stats(results[f][0])
+        put(ws, [str(f), st["score"], st["high"], st["medium"], st["low"], *st["cats"], st["total"],
+                 st["brand_score"] if brand else "Not checked", st["brand_total"] if brand else "Not checked"])
+    style(ws, [60, 14, 8, 10, 8] + [12] * len(CATEGORIES) + [14, 16, 14])
 
     ws = wb.create_sheet("Suggestions")
     ws.append(["File", "Page", "Widget", "Category", "Rule", "Priority", "What was found", "Suggested change", "Guideline", "JSON path", "Status"])
@@ -775,14 +954,65 @@ def write_xlsx(results, files, out):
         ws.append([k, cat, gl, "Yes"])
     for rule, cat, scope, chk in MANUAL:
         ws.append([rule, cat, chk, f"No - manual, once per {scope}"])
+    for r in ws.iter_rows(min_row=2):
+        if r[0].value.startswith("BRD-") and r[3].value == "Yes":
+            r[3].value = "Yes, when approved brand rules are loaded" if r[0].value != "BRD-07" else "No - judgment, when approved brand rules are loaded"
     style(ws, [10, 24, 80, 26])
+
+    ws = wb.create_sheet("Color coverage")
+    ws.append(["File", "Page", "Widget", "Type", "Where its colors come from", "Explicit colors", "Brand match", "JSON path"])
+    for f in files:
+        for c in results[f][2]:
+            put(ws, [c["file"], c["page"], c["widget"], c["type"], c["source"], c["colors"], c["match"], c["path"]])
+    style(ws, [34, 22, 40, 16, 30, 34, 60, 38])
+    if ws.max_row > 1:
+        ws.auto_filter.ref = ws.dimensions
+
+    if info and info.get("state") != "no_branding_folder":
+        brand_sheet(wb, brand, info, results, files, style)
     wb.save(out)
+
+
+def brand_sheet(wb, brand, info, results, files, style):
+    """What brand rules were used (or why not), the palette with its meanings, and what could and could not be checked."""
+    ws = wb.create_sheet("Brand rules")
+    ws.append(["Section", "Item", "Detail", "Status"])
+    put(ws, ["Status", brand.name if brand else "No brand rules in use", info.get("message", ""), info.get("state", "")])
+    if info.get("documents"):
+        put(ws, ["Status", "Brand documents", ", ".join(info["documents"]), ""])
+    if brand:
+        ap = brand.rules.get("approval", {})
+        put(ws, ["Status", "Approved", f"by {ap.get('by', '?')} on {ap.get('on', '?')}", "approved"])
+        for c in brand.palette:
+            put(ws, ["Palette", c["name"], f"{c['hex']}  ({c['role']})", "; ".join(m["meaning"] for m in brand.meanings if BR.hex_norm(m["hex"]) == c["hex"]) or "No meaning defined"])
+            ws.cell(ws.max_row, 3).fill = PatternFill("solid", fgColor=c["hex"][1:])
+            ws.cell(ws.max_row, 3).font = Font(color="000000" if BR.luminance(c["hex"]) > 0.4 else "FFFFFF")
+        for m in brand.meanings:
+            put(ws, ["Color meaning", m["meaning"], f"{m['hex']} for: {', '.join(map(str, m['match']))}", m.get("source", "")])
+        if not brand.meanings:
+            put(ws, ["Color meaning", "None defined", "The brand documents define no fixed meaning for any color.", ""])
+        for n in brand.palette_notes():
+            put(ws, ["Palette note", "", n, ""])
+        for n in brand.rules.get("notes", []):
+            put(ws, ["Reviewer note", "", n, ""])
+    for rule, status, reason in (brand.rule_status() if brand else [(r, "Not checked", "Brand rules are not in use: " + info.get("message", "")) for r in GUIDE if r.startswith("BRD-")]):
+        put(ws, ["Rule", f"{rule}: {GUIDE[rule][1]}", reason, status])
+    for it in (brand.manual_items() if brand else []):
+        put(ws, ["Manual", f"{it['id']}: {it['topic']}", it["check"], "To review (see Manual review)"])
+    cov = [c for f in files for c in results[f][2]]
+    by = {}
+    for c in cov:
+        by[c["source"]] = by.get(c["source"], 0) + 1
+    put(ws, ["Coverage", "Widgets by where their colors come from", "; ".join(f"{k}: {v}" for k, v in sorted(by.items())) or "No chart or counter widgets", ""])
+    style(ws, [16, 48, 90, 24])
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path", nargs="?", default="dashboards", help="dashboards directory or a single .lvdash.json")
     ap.add_argument("-o", "--output", help="report path (default: '<dashboards> - Design Review - <date>.xlsx')")
+    ap.add_argument("--brand", help="branding folder or approved brand-rules.json (default: ./branding if it exists)")
+    ap.add_argument("--no-brand", action="store_true", help="do not check against brand rules")
     a = ap.parse_args()
     if not Path(a.path).exists():
         sys.exit(f"Path not found: {a.path}")
@@ -792,19 +1022,24 @@ def main():
     a.output = a.output or report_name(a.path, files, "Design Review", "xlsx")
     if not Path(a.output).resolve().parent.is_dir():
         sys.exit(f"Output folder does not exist: {Path(a.output).parent}")
+    brand, info = (None, None) if a.no_brand else BR.load_brand(a.brand)
+    if brand:
+        register_brand_manual(brand)
     results = {}
     for f in files:
-        rv = Reviewer(str(f))
+        rv = Reviewer(str(f), brand)
         try:
             rv.review(json.loads(f.read_text(encoding="utf-8-sig")))
         except (json.JSONDecodeError, UnicodeDecodeError) as e:
             rv.error(f"Invalid JSON: {e}", "Fix the JSON before review.")
         except Exception as e:                                  # one bad file must not stop the run
             rv.error(f"Could not review this file ({type(e).__name__}: {e}).")
-        results[f] = (rv.rows, rv.manual)
-    write_xlsx(results, files, a.output)
+        results[f] = (rv.rows, rv.manual, rv.coverage)
+    write_xlsx(results, files, a.output, brand, info)
     total = sum(len(v[0]) for v in results.values())
     print(f"Reviewed {len(files)} file(s), {total} suggestion(s) -> {a.output}")
+    if info and info["state"] != "no_branding_folder":
+        print(f"Brand rules: {info['message']}")
 
 
 if __name__ == "__main__":

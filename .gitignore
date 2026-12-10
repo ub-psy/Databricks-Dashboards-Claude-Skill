@@ -10,5 +10,9 @@ dashboard_verbiage_fix/
 strings.json
 edits.json
 
+# Brand documents and the rules extracted from them are often confidential; remove this line to commit them
+branding/
+branding-integration-questions.md
+
 # OS
 .DS_Store

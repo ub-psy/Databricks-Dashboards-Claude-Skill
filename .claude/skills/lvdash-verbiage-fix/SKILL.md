@@ -1,6 +1,6 @@
 ---
 name: lvdash-verbiage-fix
-description: Fix the wording in Databricks AI/BI (Lakeview) *.lvdash.json dashboards in a Databricks Asset Bundle's dashboards/ directory - multiple spaces between words, grammar and spelling (Canadian, British and other variants converted to US English), and a professional, narrative tone. Use when asked to clean up, proofread, copy-edit, Americanize or standardize titles, labels, descriptions or text widgets in lvdash.json files or Lakeview dashboards. Writes a fixed copy of the dashboards to dashboard_verbiage_fix/ and a CSV report giving each change's page and location; the originals change only on request. Rewrites informal or unprofessional sentences itself without prompting the user, but asks the user about any ambiguous word abbreviation. Edits display text only; never touches SQL, field names or data values.
+description: Fix the wording in Databricks AI/BI (Lakeview) *.lvdash.json dashboards in a Databricks Asset Bundle's dashboards/ directory - multiple spaces between words, grammar and spelling (Canadian, British and other variants converted to US English), and a professional, narrative tone. Use when asked to clean up, proofread, copy-edit, Americanize or standardize titles, labels, descriptions or text widgets in lvdash.json files or Lakeview dashboards. Writes a fixed copy of the dashboards to dashboard_verbiage_fix/ and a CSV report giving each change's page and location; the originals change only on request. Rewrites informal or unprofessional sentences itself without prompting the user, but asks the user about any ambiguous word abbreviation. When a branding/ folder holds approved brand rules, it also applies the brand's terminology and voice. Edits display text only; never touches SQL, field names or data values.
 ---
 
 # lvdash verbiage fix
@@ -34,6 +34,18 @@ The goal is minimal effort from the user, without guessing at meanings.
 - **Word abbreviations and short forms (`acct_bal`, `region_cd`, `Rep`, `REV`) and protected terms: still ask.** Any doubt about what a short form stands for goes back to the user with AskUserQuestion (step 4). Never guess an abbreviation.
 - **Originals:** `--write` on the original files stays the user's call.
 
+## Brand rules (optional)
+
+If a `branding/` folder exists next to `dashboards/`, check its state before step 3: run `python3 "$SKILL_DIR/../lvdash-design-review/scripts/brand_rules.py" status` when the `lvdash-design-review` skill is installed beside this one. Without it, read `branding/brand-rules.json` directly and use it only if `approval.status` is `"approved"` and the state is not `not_approved`; ignore the draft (`brand-rules.draft.md`). When the state is `needs_extraction` or `stale`, extract a draft and ask for approval as `lvdash-design-review/references/branding.md` describes (if that skill is not installed, say that brand rules could not be extracted and carry on without them).
+
+With approved rules, they sit on top of the style guide:
+
+- **Terms.** Write each `preferred` term exactly as given. Remove or replace each `avoid` phrase, using its `use_instead` wording where there is one. The script cannot do this: make the edits in the judgment pass (step 5) with `apply`. Pass a preferred term's words to `--keep` only when the dry run shows the script re-casing them wrongly; `--keep` leaves words untouched, so it does not fix a brand term written in the wrong case.
+- **Case.** If the rules set `title_case` to `"sentence"`, run step 3 with `--no-titlecase` (the script's default re-cases titles and headings to title case, which would break the brand rule) and put titles in sentence case yourself in step 5. If it is `"title"`, or not set, keep the default.
+- **Voice.** Apply the `voice` rules when you rewrite sentences in step 5 (for example the brand's person, voice and tone). Where a brand voice rule conflicts with the style guide's default (such as third person), the brand rule wins; list each departure in the report.
+- **Abbreviations are still asked about** (step 4), whatever the brand rules say, unless the brand rules define the abbreviation (then use that meaning and record it).
+- Never change anything the brand rules do not cover, and report which brand rules you applied.
+
 ## Workflow
 
 Copy this checklist and tick items off as you go:
@@ -44,7 +56,7 @@ Progress:
 - [ ] 2. Ask about protected terms (--keep) if any look like proper nouns
 - [ ] 3. Dry run: report plus fixed copies in dashboard_verbiage_fix/
 - [ ] 4. Ask the user to confirm short forms (abbreviations only); settle sentence-level gaps yourself
-- [ ] 5. Judgment pass: rewrite every flagged or unprofessional string in full
+- [ ] 5. Judgment pass: rewrite every flagged or unprofessional string in full (applying approved brand terms and voice)
 - [ ] 6. Verify the fixed copies
 - [ ] 7. Report back
 ```
@@ -56,6 +68,8 @@ Progress:
    ```bash
    python3 "$SKILL_DIR/scripts/lvdash_text.py" fix dashboards
    ```
+
+   (Add `--no-titlecase` when approved brand rules ask for sentence-case titles; see "Brand rules".)
 
    Each change shows the JSON path, where it is on the dashboard (page, then the widget title or the heading of the text box), before, after and the rules applied. The run saves a CSV report named after the dashboards and the date, for example `Sales Dashboards - Wording Fixes (Proposed) - 2026-11-16.csv`, with `page` and `location` columns, and writes the fixed set of dashboards to `dashboard_verbiage_fix/`; the last lines of output give both. Look for false fixes (a proper noun re-cased, a product acronym changed) and re-run with `--keep`.
 
@@ -80,7 +94,7 @@ Progress:
    python3 "$SKILL_DIR/scripts/lvdash_text.py" extract dashboard_verbiage_fix -o strings.json
    ```
 
-   The mechanical tone swaps (kinda to somewhat, "went up a lot" to "increased significantly") are a safety net, never the final wording. A synonym swap inside a casual sentence is still a casual sentence ("We are somewhat tracking the color of money" and "Look at the center region, it has increased significantly" are not acceptable). Every string with a `tone:` note, and every text widget and description that reads as casual, instructional, figurative or vague, must be rewritten as a whole sentence in a professional business register: a declarative statement of the finding, third person, active voice, present or past tense as the data requires, with precise terms in place of slang, idiom and hedges. Also apply the confirmed short-form meanings here, and rewrite remaining raw labels into plain readable names. Rewrite every flagged or casual sentence yourself in this pass, without asking; never leave one for the user to fix. Then follow "Judgment rules" in the style guide: descriptive title-case titles, plain-language labels, narrative one-to-three-sentence descriptions and text widgets that state the insight and why it matters. Keep facts unchanged; never invent numbers or causes. Write the rewrites to an edits file with `old` so stale edits are skipped, then dry run and write them into the copies:
+   The mechanical tone swaps (kinda to somewhat, "went up a lot" to "increased significantly") are a safety net, never the final wording. A synonym swap inside a casual sentence is still a casual sentence ("We are somewhat tracking the color of money" and "Look at the center region, it has increased significantly" are not acceptable). Every string with a `tone:` note, and every text widget and description that reads as casual, instructional, figurative or vague, must be rewritten as a whole sentence in a professional business register: a declarative statement of the finding, third person, active voice, present or past tense as the data requires, with precise terms in place of slang, idiom and hedges. Also apply the confirmed short-form meanings here, and rewrite remaining raw labels into plain readable names. Rewrite every flagged or casual sentence yourself in this pass, without asking; never leave one for the user to fix. Apply any approved brand terms and voice (see "Brand rules" above). Then follow "Judgment rules" in the style guide: descriptive title-case titles, plain-language labels, narrative one-to-three-sentence descriptions and text widgets that state the insight and why it matters. Keep facts unchanged; never invent numbers or causes. Write the rewrites to an edits file with `old` so stale edits are skipped, then dry run and write them into the copies:
 
    ```bash
    python3 "$SKILL_DIR/scripts/lvdash_text.py" apply dashboard_verbiage_fix edits.json

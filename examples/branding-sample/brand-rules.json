@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "brand_name": "Acme Analytics (sample)",
+  "approval": {
+    "status": "approved",
+    "by": "Sample author",
+    "on": "2026-12-10",
+    "md_sha256": "52dc07209f0f8fa1cbcb4df20137aefbe873d1767bc342c7b6571ef79828a2b5",
+    "content_sha256": "5edddc614ad9fb6ab63d4c1e59d84cbf539ac72aba0bb5bf304d60a8bad8b9e8"
+  },
+  "sources": [
+    {
+      "file": "acme-brand-guide.md",
+      "sha256": "7d2a67d7610e53c73b81784e3697a8d4d1bf0948132bf73e4d1538b658580248"
+    }
+  ],
+  "sources_sha256": "b1a6a64cfa79e2051274a613c96762894291c53126609f2a13cb591f4e75ccc4",
+  "tolerance": {
+    "hue_degrees": 8,
+    "saturation_points": 25,
+    "lightness_points": 25,
+    "assumed": true,
+    "policy": "Chart series only; no gradients as backgrounds."
+  },
+  "contrast": {
+    "min_text_ratio": 4.5,
+    "min_graphic_ratio": 3.0,
+    "avoid_pairs": [
+      {
+        "foreground": "#FFFFFF",
+        "background": "#F28C28",
+        "source": "Acme brand guide, Color",
+        "note": "White text on Sun Orange"
+      },
+      {
+        "foreground": "#FFFFFF",
+        "background": "#5DADE2",
+        "source": "Acme brand guide, Color",
+        "note": "White text on Sky Blue"
+      }
+    ]
+  },
+  "colors": [
+    {
+      "name": "Acme Navy",
+      "hex": "#1B2A49",
+      "role": "primary",
+      "source": "Acme brand guide, Color"
+    },
+    {
+      "name": "Acme Teal",
+      "hex": "#1AA5A5",
+      "role": "primary",
+      "source": "Acme brand guide, Color"
+    },
+    {
+      "name": "Sun Orange",
+      "hex": "#F28C28",
+      "role": "accent",
+      "source": "Acme brand guide, Color"
+    },
+    {
+      "name": "Sky Blue",
+      "hex": "#5DADE2",
+      "role": "secondary",
+      "source": "Acme brand guide, Color"
+    },
+    {
+      "name": "Slate",
+      "hex": "#5F6B7A",
+      "role": "neutral",
+      "source": "Acme brand guide, Color"
+    },
+    {
+      "name": "Charcoal",
+      "hex": "#222222",
+      "role": "neutral",
+      "source": "Acme brand guide, Color"
+    },
+    {
+      "name": "White",
+      "hex": "#FFFFFF",
+      "role": "neutral",
+      "source": "Acme brand guide, Color"
+    }
+  ],
+  "unresolved_colors": [],
+  "color_meanings": [
+    {
+      "meaning": "At risk",
+      "hex": "#F28C28",
+      "match": [
+        "at risk",
+        "risk"
+      ],
+      "source": "Acme brand guide, Color"
+    },
+    {
+      "meaning": "On track",
+      "hex": "#1AA5A5",
+      "match": [
+        "on track"
+      ],
+      "source": "Acme brand guide, Color"
+    }
+  ],
+  "dataviz": {
+    "chart_colors": [
+      "#1B2A49",
+      "#1AA5A5",
+      "#F28C28",
+      "#5DADE2",
+      "#5F6B7A"
+    ],
+    "notes": "Order of preference for chart series."
+  },
+  "fonts": {
+    "approved": [
+      {
+        "name": "Inter",
+        "family": "sans",
+        "use": "Everything",
+        "source": "Acme brand guide, Typography"
+      },
+      {
+        "name": "Arial",
+        "family": "sans",
+        "use": "Substitute for Inter",
+        "source": "Acme brand guide, Typography"
+      }
+    ],
+    "forbidden": [
+      {
+        "name": "Comic Sans MS",
+        "reason": "Never allowed",
+        "source": "Acme brand guide, Typography"
+      }
+    ]
+  },
+  "title_case": "sentence",
+  "title_case_source": "Acme brand guide, Typography",
+  "terms": [
+    {
+      "id": "T1",
+      "kind": "preferred",
+      "text": "Acme Cloud",
+      "source": "Acme brand guide, Words"
+    },
+    {
+      "id": "T2",
+      "kind": "avoid",
+      "text": "synergy",
+      "source": "Acme brand guide, Words",
+      "use_instead": "'combined effect'"
+    },
+    {
+      "id": "T3",
+      "kind": "avoid",
+      "text": "leverage",
+      "source": "Acme brand guide, Words",
+      "use_instead": "'use'"
+    }
+  ],
+  "voice": [
+    {
+      "id": "V1",
+      "rule": "Write plain, concise, active sentences and lead with the result.",
+      "source": "Acme brand guide, Voice"
+    }
+  ],
+  "manual": [
+    {
+      "id": "BRD-M1",
+      "topic": "Logo use and clear space",
+      "check": "If the logo is shown, is the clear space around it at least the height of the letter A?",
+      "applies": "dashboard",
+      "source": "Acme brand guide, Logo and imagery"
+    },
+    {
+      "id": "BRD-M2",
+      "topic": "Photography and icons",
+      "check": "Is only supplied photography and flat iconography used?",
+      "applies": "dashboard",
+      "source": "Acme brand guide, Logo and imagery"
+    }
+  ],
+  "notes": [
+    "Fictional sample brand for trying the brand checks."
+  ]
+}

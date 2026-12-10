@@ -81,6 +81,23 @@ emitted by `scripts/assess_lvdash.py` or is a manual check listed on the report'
 | STY-M1 | Know the audience; choose the format (monitoring dashboard, one-off visual or guided story) and density for them | Manual, once per dashboard |
 | STY-M2 | Each page has a hook, an insight and an impact, and the key message is seen first | Manual, once per page |
 
+## Brand (only with approved brand rules in `branding/`)
+
+Brand findings carry their own score and never change the main one. Where a brand choice and accessibility conflict,
+accessibility wins. The rules come from the organization's own documents, reviewed and approved once; see
+[branding.md](branding.md) for how they are extracted, approved and used.
+
+| Rule | Guideline | Automated check |
+|---|---|---|
+| BRD-01 | Use the brand palette; tints of a brand color are accepted within the approved tolerance | Explicit colors in charts, counters and text boxes that match no brand color or tint |
+| BRD-02 | Brand colors still need enough contrast; accessibility wins over the brand | Brand colors below 3:1 on white for marks, text/background pairs below 4.5:1 or listed as bad by the brand |
+| BRD-03 | A color with a defined brand meaning keeps that meaning on every chart | A category with a defined meaning in another color, or a meaning color used for another category (only if the brand defines meanings) |
+| BRD-04 | Use the brand's approved fonts and never the fonts it forbids | Fonts set in text boxes outside the approved list (the theme font is manual) |
+| BRD-05 | Use preferred terms and spellings; avoid the phrases the brand asks not to use | Display text (titles, labels, descriptions, page names, text boxes) containing an avoid-phrase or a brand term in the wrong case |
+| BRD-06 | Titles follow the brand's case convention | Titles not in the brand's case (only if the brand defines one) |
+| BRD-07 | Text follows the brand voice | Judgment by Claude; the wording is fixed with `lvdash-verbiage-fix` |
+| BRD-M# | Items only a person can judge, such as logo use and clear space, photography and illustration style | Manual, from the brand rules' `manual` list |
+
 ## Locations
 
 Every suggestion names its page and widget. A widget with a title is named by it; an untitled one by its type, the text directly above it and its grid position (column 1-12 from the left, row from the top). Suggestions that span pages (COL-01, COL-05, TYP-03, TYP-07) list every page and widget involved. On the Manual review sheet the checks are grouped: one row for the dashboard (STY-M1, COL-M1, TYP-M1), and per page one row for the page (STY-M2, LAY-M1, INT-M1, ACC-M1) and one for its charts (COL-M2, TYP-M2, AXS-M1), naming the widgets each check covers.
